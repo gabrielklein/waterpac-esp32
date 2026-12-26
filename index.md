@@ -1,5 +1,7 @@
 # WaterPAC setup guide
 
+**Tested model — Atlantic HP 270 CH.** Other models have yet to be verified.
+
 WaterPAC reads the radio traffic already exchanged by your heater and remote. The ESP32 needs USB power and a receiver. It requires no wiring to the water heater.
 
 ## 1. Connect the receiver
@@ -74,7 +76,7 @@ The remote shows a **50 °C setpoint** in the photo below. WaterPAC displays the
 
 [![Close-up of the five sensor readings and equipment indicators](docs/photos/waterpac-display.jpg)](docs/photos/waterpac-display.jpg)
 
-If the dashboard is empty, check the [Diagnostics history](docs/screenshots/history.png) for incoming frames, then verify the selected pair and profile. Raw mode shows bytes without decoded temperatures. A matching packet length alone cannot confirm model compatibility.
+If the dashboard is empty, check the [Diagnostics history](docs/screenshots/history.png) for incoming frames, then verify the selected pair and profile. Raw mode shows bytes without decoded temperatures. See the [radio protocol and field values](PROTOCOL.md) to interpret the hex dumps. A matching packet length alone cannot confirm model compatibility.
 
 ## 6. Optional MQTT publishing
 

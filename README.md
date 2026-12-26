@@ -1,10 +1,15 @@
 # WaterPAC
 
-Monitor an Atlantic heat-pump water heater with an ESP32 and an 868 MHz CC1101. WaterPAC listens to exchanges between the heater and its remote, shows tank temperature on the built-in display and publishes readings to an optional MQTT broker.
+**Tested and working with the Atlantic HP 270 CH** heat-pump water heater using a Tenstar T-Display ESP32 and an 868 MHz CC1101.
 
-**[Build and setup guide](index.md)** · [Hardware photos](index.md#hardware-photos) · [MQTT reference in French](MQTT.md) · [ESP32 pinout](Hardware/Pinout-Tenstar.svg) · [CC1101 pinout](Hardware/Pinout-CC1101.svg)
+WaterPAC listens to exchanges between the heater and its remote, shows tank temperature on the built-in display and publishes readings to an optional MQTT broker.
 
-[![WaterPAC display showing 44.7 °C tank temperature and four inactive equipment indicators](docs/photos/waterpac-display.jpg)](docs/photos/waterpac-display.jpg)
+**[Build and setup guide](index.md)** · [Hardware photos](index.md#hardware-photos) · [Radio protocol](PROTOCOL.md) · [MQTT reference](MQTT.md) · [ESP32 pinout](Hardware/Pinout-Tenstar.svg) · [CC1101 pinout](Hardware/Pinout-CC1101.svg)
+
+<p align="center">
+  <a href="docs/photos/remote-and-waterpac.jpg"><img src="docs/photos/remote-and-waterpac.jpg" width="23%" alt="Atlantic remote set to 50 °C beside the WaterPAC receiver"></a>
+  <a href="docs/photos/waterpac-display.jpg"><img src="docs/photos/waterpac-display.jpg" width="73%" alt="WaterPAC display showing 44.7 °C tank temperature and four inactive equipment indicators"></a>
+</p>
 
 ## What you can see
 
@@ -28,9 +33,21 @@ These screenshots show the English interface with simulated readings and example
 
 ## Compatibility
 
-Developed using an Atlantic HP 270 CH and a Tenstar T-Display ESP32 with 16 MB flash. The public firmware is **receive-only**. It starts in Raw mode on a fresh board. Decoding is available for recognized 44-byte and 48-byte replies.
+The tested setup uses a Tenstar T-Display ESP32 with 16 MB flash. The public firmware is **receive-only**. It starts in Raw mode on a fresh board. Decoding is available for recognized 44-byte and 48-byte replies.
 
-Other models may use different frequencies, formats or sensor assignments. Compare readings with the remote before relying on them. If reporting a new model, include its reference, the reply length and which readings you verified. Redact device IDs and network details.
+Other models may use different frequencies, formats or sensor assignments. Compare readings with the remote before relying on them.
+
+## Radio protocol and field values
+
+The remote sends a 24-byte request. The heater replies with 44 or 48 bytes. **The request carries the setpoint. The reply carries the measured tank temperature and equipment state.** For example, a request for 55 °C can be followed by a reply reporting 52.0 °C with the compressor and fan running.
+
+Use the [FL protocol reference](PROTOCOL.md) to read the hex dumps in Diagnostics. It covers frame layout, modes, service tests, equipment flags and all five temperature fields.
+
+## Feedback
+
+Feedback is welcome! [Open a GitHub issue](https://github.com/gabrielklein/waterpac-esp32/issues) to report a bug, suggest a correction or share results from another heater. Please include the model, reply length and readings you checked against the remote. Reports of incompatible models are useful too.
+
+Before posting a screenshot or hex dump, [remove device identifiers](PROTOCOL.md#sharing-an-example) and network details.
 
 ## Development
 
