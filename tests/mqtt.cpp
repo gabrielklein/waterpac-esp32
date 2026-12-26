@@ -1,0 +1,96 @@
+#include "../src/mqtt/model.h"
+#include <cassert>
+#include <map>
+#include <string>
+using namespace boilerMqtt;
+int main() {
+  Config c;
+  strcpy(c.root, "/sensors/boiler");
+  assert(!c.enabled && c.port == 1883 && valid(c));
+  c.enabled = 1;
+  assert(!valid(c));
+  strcpy(c.host, "mqtt.local");
+  assert(valid(c));
+  Config test = c;
+  for (auto bad : {"", "a/", "a+", "a#", "a b", "ab\"", "ab\\"}) {
+    strcpy(test.root, bad);
+    assert(!valid(test));
+  }
+  test = c;
+  test.tls = 1;
+  assert(changedBroker(test, c));
+  test.ntp[0] = 0;
+  assert(!valid(test));
+  test = c;
+  test.state = 0;
+  test.discovery = 1;
+  assert(!valid(test));
+  test = c;
+  strcpy(test.host, "mqtt://test");
+  assert(!valid(test));
+  test = c;
+  test.port = 0;
+  assert(!valid(test));
+  test = c;
+  strcpy(test.password, "secret");
+  assert(!valid(test));
+  test = c;
+  memset(test.host, 'x', sizeof test.host);
+  assert(!valid(test));
+  Sample s;
+  std::map<std::string, std::string> msgs;
+  auto emit = [&](const char *k, const char *v) { msgs[k] = v; };
+  outputs(c, s, 1000, false, emit);
+  assert(msgs.empty());
+  char empty[900];
+  jsonState(s,1000,empty);
+  puts(empty);
+  s.command.received = 1000;
+  s.command.mode = 0x38;
+  s.command.target = 62;
+  s.reading.measured = 1200;
+  s.reading.temps[2] = 503;
+  s.reading.temps[3] = -16;
+  s.reading.state = 13;
+  s.length = 3;
+  s.bytes[0] = 0x46;
+  s.bytes[1] = 0x4c;
+  s.bytes[2] = 0;
+  c.individual = 1;
+  outputs(c, s, 1500, true, emit);
+  assert(msgs["mode"] == "Boost" && msgs["target"] == "62" &&
+         msgs["water"] == "50.3" && msgs["t04"] == "-1.6");
+  assert(msgs["compressor"] == "ON" && msgs["fan"] == "ON" &&
+         msgs["external"] == "OFF");
+  assert(msgs["raw"] == "464C00");
+  puts(msgs["state"].c_str());
+  msgs.clear();
+  assert(fresh(1000, 601000));
+  assert(fresh(1000, 721000));
+  assert(!fresh(1000, 722000));
+  for (unsigned minute=1;minute<=15;minute++) {
+    outputs(c,s,1500+minute*60000,false,emit);
+    assert(msgs.empty());
+  }
+  c.raw = 0;
+  outputs(c, s, 721000, true, emit);
+  assert(msgs.count("water") && msgs.count("target"));
+  msgs.clear();
+  outputs(c, s, 722000, true, emit);
+  assert(msgs.count("water") && !msgs.count("target"));
+  assert(msgs["state"].find("\"command_stale\":true") != std::string::npos);
+  assert(msgs["state"].find("\"stale\":false") != std::string::npos);
+  msgs.clear();
+  outputs(c, s, 722200, true, emit);
+  assert(msgs.size() == 1);
+  puts(msgs["state"].c_str());
+  msgs.clear();
+  c.text = c.state = c.individual = c.raw = 0;
+  outputs(c, s, 1500, true, emit);
+  assert(msgs.empty());
+  for (auto &e : entities) {
+    char body[900];
+    assert(discoveryPayload(body, e, "boiler-test", c.root));
+    puts(body);
+  }
+}

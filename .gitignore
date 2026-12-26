@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+__pycache__/
+node_modules/
+.env*
+*.pem
+*.key
+*.bin
+*.log
+*.cu8
+.DS_Store
