@@ -8,6 +8,6 @@ void initQueue();
 void begin(Preferences &prefs);
 void station(bool ready);
 void capture(const Command &command, const Measurement &reading,
-             const uint8_t *bytes, unsigned length);
+             const OperatingHours &hours, const uint8_t *bytes, unsigned length);
 void settings(WebServer &http, Preferences &prefs, bool post);
 } // namespace boilerMqtt

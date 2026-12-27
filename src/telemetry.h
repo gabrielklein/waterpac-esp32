@@ -28,6 +28,21 @@ inline void describe(char *out, size_t size, const Command &c,
            fresh(c.received, now) ? "false" : "true");
 }
 
+inline void describeHours(char (&out)[128], const OperatingHours &hours,
+                          uint64_t now) {
+  auto format = [now](char (&part)[64], const char *key, const HourCounter &c) {
+    if (c.received)
+      snprintf(part, sizeof part, R"(,"%s_hours":%u,"%s_hours_age":%u)", key,
+               unsigned(c.hours), key, unsigned((now - c.received) / 1000));
+    else
+      snprintf(part, sizeof part, R"(,"%s_hours":null,"%s_hours_age":null)", key, key);
+  };
+  char hp[64], electric[64];
+  format(hp, "hp", hours.hp);
+  format(electric, "electric", hours.electric);
+  snprintf(out, sizeof out, "%s%s", hp, electric);
+}
+
 inline void describeDumps(char (&out)[200], const FrameDumps &d) {
   char request[49], response[97];
   encodeHex(d.remote, d.remote[0] ? sizeof d.remote : 0, request);

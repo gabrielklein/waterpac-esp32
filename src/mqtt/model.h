@@ -46,11 +46,14 @@ inline bool changedBroker(const Config &a, const Config &b) {
 struct Sample {
   Command command;
   Measurement reading;
+  OperatingHours hours;
   uint8_t bytes[48]{};
   unsigned length = 0;
 };
 inline void jsonState(const Sample &s, uint64_t now, char (&out)[900]) {
   const auto &m = s.reading;
+  char hours[128];
+  describeHours(hours, s.hours, now);
   char meta[460], temps[84] = "null", age[16] = "null";
   describe(meta, sizeof meta, s.command, m, now);
   if (m.measured) {
@@ -60,8 +63,8 @@ inline void jsonState(const Sample &s, uint64_t now, char (&out)[900]) {
     snprintf(age, sizeof age, "%u", unsigned((now - m.measured) / 1000));
   }
   snprintf(out, sizeof out,
-           R"({"source":"CC1101","uptime_s":%u,"age":%s,"values":%s,%s})",
-           unsigned(now / 1000), age, temps, meta);
+           R"({"source":"CC1101","uptime_s":%u,"age":%s,"values":%s,%s%s})",
+           unsigned(now / 1000), age, temps, meta, hours);
 }
 struct Entity {
   const char *key, *name, *expression;
@@ -126,6 +129,16 @@ void outputs(const Config &cfg, const Sample &s, uint64_t now, bool live,
     emit("water", buf);
     snprintf(buf, sizeof buf, "%u", s.reading.state);
     emit("equipment", buf);
+    // Only the counter updated by this fresh heater reply belongs on its topic.
+    if (s.length == 44 || s.length == 48) {
+      auto publishHours = [&](const char *key, const HourCounter &counter) {
+        if (counter.received != s.reading.measured) return;
+        snprintf(buf, sizeof buf, "%u", unsigned(counter.hours));
+        emit(key, buf);
+      };
+      publishHours("hp_hours", s.hours.hp);
+      publishHours("electric_hours", s.hours.electric);
+    }
   }
   if (cfg.individual) {
     for (int i = 0; i < 5; i++) {

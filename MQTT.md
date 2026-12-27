@@ -26,15 +26,24 @@ WaterPAC appends each suffix to the prefix with a slash. For example, `/sensors/
 | Availability | Always on | Retained `availability` with `online` or `offline`. The broker uses the MQTT Last Will to publish `offline` on unexpected disconnects. |
 | JSON state | On | `state` includes five temperatures, the remote command, equipment status and data freshness. |
 | Summary | On | `mode` (Auto, Eco or Boost), `target` (°C), `water` (°C) and `equipment` (decimal bitmask). |
+| Operating hours | Yes, with summary topics | `hp_hours` and `electric_hours` in whole hours |
 | Raw FL frames | On | `raw` contains a recognized request or reply in hexadecimal. |
 | Individual readings | Off | `t01` through `t05` in °C and `compressor`, `fan`, `electric`, `external` as ON or OFF. |
 | Home Assistant discovery | Off | Seven sensors and four binary sensors. Requires JSON state. Retained configuration topics use `homeassistant/<type>/<device_id>/<key>/config`, where the type is `sensor` or `binary_sensor`. |
+
+## Operating hours
+
+With **Summary topics** enabled and the prefix `boiler`, subscribe to `boiler/hp_hours` and `boiler/electric_hours`. Each payload is an integer in hours. Only a valid heater reply carrying selector `00` publishes `hp_hours`, and only selector `01` publishes `electric_hours`. Remote commands and selector `02` publish neither. The 720-second freshness limit applies at publication time. It does not expire messages at the broker or trigger a repeat publication.
+
+The JSON state and `/api/v1/values` include both last-known totals as `hp_hours` and `electric_hours`. Their independent ages, `hp_hours_age` and `electric_hours_age`, are in seconds. A missing value and its age are `null` until observed. The cache is in RAM and clears on reboot or a pairing change.
+
+The heater can report one selector for several hours. These cumulative totals have no 12-minute expiry. Check their ages separately from the equipment status. The heat pump counter is verified on the HP 270 CH. The [electric heater mapping](PROTOCOL.md#tag-76-across-recordings) is provisional.
 
 ## Timing and freshness
 
 WaterPAC publishes measurements at QoS 0 without retention when it receives a recognized frame. On connection it announces availability and, if enabled, discovery. It does not replay cached readings after a disconnect. Disabling discovery leaves previous retained announcements on the broker. Home Assistant entities expire after 720 seconds without an update.
 
-Text outputs omit missing values and readings older than 720 seconds. JSON preserves the last known data. The `values` array runs from T01 to T05. Both `age` and `command.age` report seconds at publication time and stay unchanged until another frame arrives.
+For temperatures, commands and equipment, text outputs omit missing values and readings older than 720 seconds. JSON preserves the last known data. The `values` array runs from T01 to T05. Both `age` and `command.age` report seconds at publication time and stay unchanged until another frame arrives.
 
 Check `stale` and `command_stale` independently. The first reply after a command may still describe the previous equipment state. The possible high-speed fan bit remains unconfirmed and has no dedicated entity.
 

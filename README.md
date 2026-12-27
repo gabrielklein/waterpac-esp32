@@ -15,11 +15,14 @@ WaterPAC listens to exchanges between the heater and its remote, shows tank temp
 
 - Tank temperature, five sensor readings and the age of the last reply
 - Heat pump, fan, electric heater and external demand indicators
+- [Heat pump and electric heater operating hours](MQTT.md#operating-hours) on the web dashboard and MQTT, with separate reading ages
 - Remote commands and heater replies in a shared history, with hex dumps for diagnostics
 - A local web interface in English, French, Italian and German
 - Optional MQTT publishing with TLS and Home Assistant discovery
 
 ## Web interface
+
+After the initial USB flash, install [firmware updates over Wi-Fi](index.md#firmware-updates-over-wi-fi) from Settings.
 
 These screenshots show the English interface with simulated readings and example device IDs. Select an image to see it at full size.
 

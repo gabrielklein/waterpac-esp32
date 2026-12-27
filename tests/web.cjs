@@ -35,6 +35,7 @@ const languageSource=language;
  const tx=[]; let blocked=false;
  let post, scans=0, mqttPost, mqttToken;
  const broker={host:'',port:1883,root:'boiler/test',ntp:'pool.ntp.org',status:'Disabled',accepted:0,dropped:0,state:1,text:1,raw:1};
+ let uploads=0;
  await page.route('**/*',route=>{
   const readOnly=Number(profile!==3);
   const req=route.request(),path=new URL(req.url()).pathname;
@@ -42,6 +43,14 @@ const languageSource=language;
   if(path==='/locked')return route.fulfill({contentType:'text/html; charset=utf-8',body:html.lockedPage});
   if(path==='/setup/scan' && ++scans===1)return route.abort('connectionreset');
   if(req.method()==='POST')post=req.postData();
+  if(path==='/api/ota'){
+   assert.equal(req.method(),'POST');
+   assert.equal(req.headers()['x-setup-token'],'mock');
+   assert.equal(req.headers()['x-ota-code'],undefined);
+   assert.equal(req.headers()['x-ota-size'],'3');
+   assert(post.includes('name="firmware"; filename="firmware.bin"'));
+   return route.fulfill(++uploads===1?{status:400,json:{}}:{json:{restart:true}});
+  }
   if(path==='/api/controls'){
    if(req.method()==='POST'){
     const body=new URLSearchParams(post);
@@ -60,7 +69,7 @@ const languageSource=language;
    '/api/mqtt':broker,
    '/setup/scan':{state:'ready',networks:[{ssid:'A & B',secure:true,rssi:-50}]},
    '/setup/token':{token:'mock'},'/setup/wifi':{},'/setup/status':{state:'success',ip:'192.168.1.20'},
-   '/api/v1/history':new URL(req.url()).searchParams.get('events')==='1'?[[400,'boiler',13,10,0,44,-1,74],[400,'remote','Boost',62,1,'-','?',56],[600,'remote','Auto',12,0,'-','?',48,55],[610,'remote','Eco',50,1,'P2','HI',72]]:[],'/api/v1/values':new URL(req.url()).searchParams.get('hex')==='1'?{...data,readOnly,hostname:"WaterPAC-123456",mac:"00:00:00:12:34:56",ip:"192.168.4.1",remote_hex:remoteHex,boiler_hex:boilerHex}:{...data,readOnly},'/api/settings':{readOnly,policy:2,rotate:true,token:'mock'}
+   '/api/v1/history':new URL(req.url()).searchParams.get('events')==='1'?[[400,'boiler',13,10,0,44,-1,74],[400,'remote','Boost',62,1,'-','?',56],[600,'remote','Auto',12,0,'-','?',48,55],[610,'remote','Eco',50,1,'P2','HI',72]]:[],'/api/v1/values':new URL(req.url()).searchParams.get('hex')==='1'?{...data,readOnly,hostname:"WaterPAC-123456",mac:"00:00:00:12:34:56",ip:"192.168.4.1",remote_hex:remoteHex,boiler_hex:boilerHex}:{...data,readOnly},'/api/settings':{version:'2026.03.07',readOnly,policy:2,rotate:true,token:'mock'}
   }[path];
   return route.fulfill(json?{json}:{contentType:'text/html; charset=utf-8',body:path==='/setup'?html.setup_page:html.pageHead+(path==='/controls'?html.controlsPage:path==='/settings'?html.settingsPage:path==='/diagnostics'?html.diagnosticsPage:html.dashboard)});
  });
@@ -103,11 +112,18 @@ const languageSource=language;
  await language('en');
  await page.waitForSelector('#rows tr');
  assert.equal(await page.textContent('#main'),'—');
+ assert.equal(await page.textContent('#hpHours'),'—');
+ assert.equal(await page.textContent('#electricHours'),'—');
+ Object.assign(data,{hp_hours:9122,hp_hours_age:65,electric_hours:0,electric_hours_age:7200});
  assert(await page.isHidden('#settings'));assert(await page.isHidden('#controlsLink'));
  assert.equal(await page.textContent('#mode'),'—');
  assert.equal(await page.locator('#chips .on').count(),0);
  data={...data,command:{mode:'Boost',code:56,target:62,raw_target:62,age:721,selector:0,level:0},equipment:{raw:13,fan:true,electric:true,compressor:true,external:false,possible_high_speed:false},values:[10,0,44,-1,74],age:720,stale:false,command_stale:true,access:'Full',replies:1,frames:2,overflow:0};
  await page.waitForSelector('#mode.stale');
+ assert.equal(await page.textContent('#hpHours'),'9,122 h');
+ assert.equal(await page.textContent('#electricHours'),'0 h');
+ assert.equal(await page.textContent('#hpHoursAge'),'1 min ago');
+ assert.equal(await page.textContent('#electricHoursAge'),'2 h ago');
  assert.equal(await page.locator('#age.stale,#devices.stale').count(),0);
  data={...data,command:{...data.command,age:1},age:721,stale:true,command_stale:false};
  await page.waitForSelector('#age.stale');
@@ -122,6 +138,7 @@ const languageSource=language;
  assert.equal(await page.locator('nav [data-icon]').count(),4);
  assert.equal(await page.getAttribute('#chips [data-icon="⚡"]','data-icon'),'⚡');
  assert.equal(await page.textContent('#main'),'44,0 °C');
+ assert.equal(await page.textContent('#electricHoursAge'),'Il y a 2 h');
  assert.equal(await page.locator('#rows tr').count(),5);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.equal(await page.textContent('#mode'),'Boost · 62 °C');
@@ -260,6 +277,17 @@ const languageSource=language;
  assert.equal(await field('password').inputValue(),'');
  await field('clearLogin').check();
  assert(await field('password').isDisabled());
+ assert.equal(await page.textContent('#firmwareVersion'),'2026.03.07');
+ assert(await page.isDisabled('#otaForm [name=install]'));
+ await page.setInputFiles('#otaForm input[type=file]',{name:'firmware.bin',mimeType:'application/octet-stream',buffer:Buffer.from('abc')});
+ for(const result of ['Firmware rejected','Firmware installed']){
+  await page.waitForSelector('#otaForm [name=install]:enabled');
+  page.once('dialog',d=>d.accept());
+  await page.click('#otaForm [name=install]');
+  await page.waitForFunction(prefix=>document.querySelector('#otaForm p').dataset.i18n.startsWith(prefix),result);
+  assert.equal(await page.isDisabled('#otaForm [name=install]'),uploads===2);
+ }
+ assert.equal(await page.locator('#otaForm progress').evaluate(el=>el.value),100);
  await page.waitForSelector('#pairIds:enabled');
  assert.equal(await page.inputValue('#pairIds'),'A1A2B1B2');
  assert.equal(await page.inputValue('#pairProfile'),'3');

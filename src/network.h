@@ -5,6 +5,7 @@ struct Reading : Measurement {
   unsigned frames, replies, bursts, invalid, overflow, faults;
   bool online;
   Command command;
+  OperatingHours hours;
   FrameDumps dumps;
 };
 struct Network {

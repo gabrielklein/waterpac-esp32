@@ -133,9 +133,18 @@ constexpr char dashboard[] = R"HTML(
 <section class="status-card"><div class="eyebrow" data-icon="📻">CC1101 · 868.26 MHz</div><p id="radio">—</p></section>
 <section class="status-card"><div class="eyebrow" data-icon="🔐" data-i18n="Web access">Web access</div><p id="policy">—</p></section>
 <section id="devices" class="status-card"><div class="eyebrow" data-icon="🔧" data-i18n="Equipment · last response">Equipment · last response</div>
-<div id="chips"></div><small id="status" data-i18n="Waiting for the heater">Waiting for the heater</small></section></div>
+<div id="chips"></div><small id="status" data-i18n="Waiting for the heater">Waiting for the heater</small></section>
+<section id="hours" class="status-card">
+<div class="eyebrow" data-icon="⏱️" data-i18n="Operating hours">Operating hours</div>
+<div class="totals">
+<div><span data-i18n="Heat pump">Heat pump</span><strong id="hpHours">—</strong><small id="hpHoursAge"></small></div>
+<div><span data-i18n="Electric heater">Electric heater</span> <small data-i18n="(provisional)">(provisional)</small><strong id="electricHours">—</strong><small id="electricHoursAge"></small></div>
+</div></section></div>
 <style>
-#devices{grid-column:1/-1}
+#devices,#hours{grid-column:1/-1}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-top:14px}
+.totals strong{display:block;font-size:24px;margin:4px 0;font-variant-numeric:tabular-nums}
+.totals small{color:#526b63}
 #chips{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
 #chips span{border-radius:10px;background:#edf2f0;padding:9px 12px;font-size:14px}
 #chips .on{background:#096451;color:white}
@@ -166,7 +175,14 @@ function showBoiler(d){
  }
  el('status').textContent=e?(d.stale?t('Old reading')+' · ':'')+hex(e.raw)+' · '+t('{0} s ago',d.age):t('Waiting for the heater');
 }
+function showHours(key,value,age){
+  el(key).textContent=value==null?'—':value.toLocaleString(lang)+' h';
+  el(key+'Age').textContent=age==null?t('Waiting for a reading'):
+    age<60?t('{0} s ago',age):age<3600?t('{0} min ago',Math.floor(age/60)):t('{0} h ago',Math.floor(age/3600));
+}
 function render(d){
+  showHours('hpHours',d.hp_hours,d.hp_hours_age);
+  showHours('electricHours',d.electric_hours,d.electric_hours_age);
   el('policy').textContent=t(d.access)+(d.remaining?' · '+d.remaining+' s':'');
   el('signal').textContent=d.rssi+' dBm';
   el('quality').value=2*(d.rssi+100);
@@ -703,6 +719,51 @@ async function initBroker(token){
  poll();
 }
 </script>
+<section class="readings" id="ota">
+<h2 data-icon="⬆️" data-i18n="Firmware update">Firmware update</h2>
+<p><span data-i18n="Installed version">Installed version</span> <strong id="firmwareVersion">—</strong></p>
+<p data-i18n="Choose a trusted WaterPAC firmware.bin for Tenstar. Keep power connected.">Choose a trusted WaterPAC firmware.bin for Tenstar. Keep power connected.</p>
+<form id="otaForm" autocomplete="off">
+<input type="file" name="imageFile" required accept=".bin" aria-label="firmware.bin" style="width:100%;min-width:0">
+<button name="install" disabled data-i18n="Install and restart">Install and restart</button>
+<progress hidden max="100" value="0" style="width:100%"></progress>
+<p role="status"></p>
+</form></section>
+<script>
+function initOta(token){
+ const f=document.querySelector('#otaForm'),status=f.querySelector('p'),bar=f.querySelector('progress');
+ const install=f.elements.install,file=f.elements.imageFile;
+ file.onchange=()=>{install.disabled=!file.files.length};
+ f.onsubmit=e=>{
+  e.preventDefault();
+  const image=file.files[0];
+  if(install.disabled||!image||!confirm(t('Install firmware and restart WaterPAC?')))return;
+  const body=new FormData(),xhr=new XMLHttpRequest();
+  body.append('firmware',image);
+  xhr.open('POST','/api/ota');
+  xhr.setRequestHeader('X-Setup-Token',token);
+  xhr.setRequestHeader('X-OTA-Size',String(image.size));
+  install.disabled=file.disabled=true;
+  bar.value=0;bar.hidden=false;
+  localize(status,'Uploading and verifying firmware…');
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)bar.value=100*e.loaded/e.total};
+  xhr.timeout=180000;
+  xhr.onloadend=()=>{
+   if(xhr.status===200&&xhr.response?.restart){
+    bar.value=100;
+    localize(status,'Firmware installed. Reload after WaterPAC restarts.');
+    return;
+   }
+   bar.hidden=true;
+   install.disabled=file.disabled=false;
+   localize(status,xhr.status===400?'Firmware rejected. Check the file.':
+     xhr.status===0?'Connection lost. Check WaterPAC before retrying.':'Update failed. Please try again.');
+  };
+  xhr.responseType='json';
+  xhr.send(body);
+ };
+}
+</script>
 <script>
 const form=document.querySelector('form'),reset=document.querySelector('#reset'),msg=document.querySelector('#result');
 async function init(){
@@ -711,6 +772,8 @@ async function init(){
  showProfile(d.readOnly,true);
  initPairing(d.token);
  initBroker(d.token);
+ document.querySelector('#firmwareVersion').textContent=d.version||'—';
+ initOta(d.token);
  form.policy.value=d.policy;form.rotate.checked=d.rotate;
  async function save(body){
   try{

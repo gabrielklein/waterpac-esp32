@@ -2,6 +2,8 @@
 
 This reference describes what WaterPAC decodes from **Atlantic HP 270 CH** traffic. The field names come from observations and comparisons with the remote. Other models may assign different meanings to the same bytes.
 
+[Jump to the annotated hex dumps](#annotated-hex-dumps) · [Operating hours](#operating-hours)
+
 ## Reading a Diagnostics dump
 
 WaterPAC listens at 868.26 MHz using 2-FSK at 9,600 symbols per second. The receiver reads Manchester pairs most significant bit first. A pair of `01` means zero and `10` means one. Diagnostics shows the decoded bytes, so no additional Manchester decoding is needed.
@@ -18,7 +20,7 @@ The remote normally polls about every ten minutes while idle. During discovery, 
 | 5–6 | Two bytes | Presumed remote ID in requests, heater ID in replies |
 | 7–8 | `07 46` or `08 45` | Remote request or heater reply respectively |
 | N−4 to N−3 | Two bytes | Presumed heater ID in requests, remote ID in replies |
-| N−2 | Varies | Uninterpreted by the decoder |
+| N−2 | Varies | XOR checksum of offsets 3 through N−3 inclusive |
 | N−1 | `77` | End marker |
 
 WaterPAC reads each ID high byte first. It rejects identical IDs and zero IDs. These values identify an observed pair within the decoder. Their relationship to manufacturer serial numbers is unknown.
@@ -91,6 +93,147 @@ def temperature_c(a, b, flags):
 | `73 7F 76 03` | `0xFFF6` = −10 | T04 = −1.0 °C (illustrative example) |
 
 Unlisted bytes have no assigned meaning in this reference. See the [Manchester and temperature decoder](src/fl.h), [pair matching](src/radio_profiles.h) and [command and equipment fields](src/boiler.h) for the implementation.
+
+## Annotated hex dumps
+
+These three exchanges come from a two-minute recording of an Atlantic HP 270 CH during an operating-hours check. The remote requested **Eco at 52 °C**. The tank warmed from **42.2 to 42.3 °C** while the compressor and fan were running.
+
+The first column in each dump is the decimal byte offset. The remaining columns are hex bytes. The examples use replacement IDs (`11 22` for the remote and `33 44` for the heater) and recalculated checksums. All other bytes match the recording.
+
+### Exchange 1 — 12:59:26
+
+🎛️ **Remote → Heater** (24 bytes)
+
+```text
+00  46 4C 15 00 60 11 22 07 46 48 34 00 70 01 00 00
+16  74 00 00 00 33 44 1C 77
+```
+
+🌡️ **Heater → Remote** (48 bytes, 89 ms between frame starts)
+
+```text
+00  46 4C 2D 00 60 33 44 08 45 09 00 02 6F 01 26 02
+16  61 00 61 00 64 00 0C 00 65 02 4B 02 76 02 00 00
+32  73 7F 7C 03 7E 30 00 00 77 01 6F 00 11 22 3E 77
+```
+
+### Exchange 2 — 12:59:44
+
+🎛️ **Remote → Heater** (24 bytes)
+
+```text
+00  46 4C 15 00 60 11 22 07 46 48 34 00 70 02 00 00
+16  74 00 00 00 33 44 1F 77
+```
+
+🌡️ **Heater → Remote** (48 bytes, 89 ms between frame starts)
+
+```text
+00  46 4C 2D 00 60 33 44 08 45 09 00 02 6F 01 27 02
+16  61 00 61 00 64 00 0C 00 65 02 4B 02 76 02 00 00
+32  73 7F 7C 03 7E 30 00 00 77 01 6F 00 11 22 3F 77
+```
+
+### Exchange 3 — 13:00:09
+
+🎛️ **Remote → Heater** (24 bytes)
+
+```text
+00  46 4C 15 00 60 11 22 07 46 48 34 00 70 03 00 00
+16  74 00 00 00 33 44 1E 77
+```
+
+🌡️ **Heater → Remote** (48 bytes, 90 ms between frame starts)
+
+```text
+00  46 4C 2D 00 60 33 44 08 45 09 00 02 6F 01 27 02
+16  61 00 61 00 64 00 0C 00 65 02 4B 02 76 02 00 00
+32  73 7F 7C 03 7E 30 00 00 77 01 6F 00 11 22 3F 77
+```
+
+### Frame breakdown
+
+Both tables use **exchange 2**. The same offset can mean different things in each direction. For example, byte 9 carries the requested mode in the request and the equipment flags in the reply.
+
+#### 🎛️ Remote request
+
+| Offset | Hex | Meaning |
+| --- | --- | --- |
+| 00–01 | `46 4C` | FL header |
+| 02 | `15` | Length excluding the first three bytes |
+| 03–04 | `00 60` | Fixed header |
+| 05–06 | `11 22` | Remote ID |
+| 07–08 | `07 46` | Request marker |
+| 09 | `48` | Eco mode |
+| 10 | `34` | Target of 52 °C |
+| 11 | `00` | Unknown |
+| 12–15 | `70 02 00 00` | Byte 13 is the apparent sequence number, here 2 |
+| 16–19 | `74 00 00 00` | No service test selected |
+| 20–21 | `33 44` | Heater ID |
+| 22 | `1F` | XOR checksum |
+| 23 | `77` | End marker |
+
+#### 🌡️ Heater reply
+
+| Offset | Hex | Meaning |
+| --- | --- | --- |
+| 00–01 | `46 4C` | FL header |
+| 02 | `2D` | Length excluding the first three bytes |
+| 03–04 | `00 60` | Fixed header |
+| 05–06 | `33 44` | Heater ID |
+| 07–08 | `08 45` | Reply marker |
+| 09 | `09` | Compressor and fan on, electric heater and external request off |
+| 10–11 | `00 02` | Unknown |
+| 12–15 | `6F 01 27 02` | T03 · Tank water, 42.3 °C |
+| 16–19 | `61 00 61 00` | T01 · Inlet air, 9.7 °C |
+| 20–23 | `64 00 0C 00` | T02 · Lower evaporator, 1.2 °C |
+| 24–27 | `65 02 4B 02` | T05 · Compressor outlet, 71.5 °C |
+| 28–31 | `76 02 00 00` | Counter record · Selector 02, value 0, purpose unknown |
+| 32–35 | `73 7F 7C 03` | T04 · Upper evaporator, −0.4 °C |
+| 36–39 | `7E 30 00 00` | **Unknown** · Tag `7E` |
+| 40–43 | `77 01 6F 00` | **Unknown** · Tag `77` (distinct from the end marker) |
+| 44–45 | `11 22` | Remote ID |
+| 46 | `3F` | XOR checksum |
+| 47 | `77` | End marker |
+
+### What changed across the three exchanges?
+
+Only request byte 13 (`01 → 02 → 03`), reply byte 14 (`26 → 27 → 27`) and their checksums changed. Replies 2 and 3 were identical. To check a frame, XOR all bytes starting at offset 3 through the checksum itself. The result should be zero. Exclude the final `77`.
+
+## Operating hours
+
+During the three exchanges above, the reported readings were cumulative hours for the electric heater (ELEC) and heat pump (HP). The table shows two **candidate encodings** for each reading. The last column applies the sensor packing scheme to the integer hour count without temperature scaling.
+
+| Counter | Displayed hours | 16-bit big-endian | Sensor-style packing |
+| --- | --- | --- | --- |
+| ELEC | 438 | `01 B6` | `01 36 02` |
+| HP | 9,121 | `23 A1` | `23 21 02` |
+
+Neither candidate appeared in the six frames above. Those replies all carry `76 02 00 00`. Earlier recordings suggest a third encoding that matches both operating-hour readings.
+
+### Tag 76 across recordings
+
+**Selector `00` reports cumulative heat pump operating hours on the tested HP 270 CH.** On 27 December at 13:12:45 CET, the heater returned the predicted bytes `76 00 47 22` at offsets 28–31. The remote displayed 9,122 h. The 48-byte reply passed the XOR check and had no Manchester errors.
+
+The record appears to carry **one counter at a time**. For a record `76 selector high low`, interpreting the last two bytes as seven-bit groups gives `high × 128 + low`. This differs from the temperature encoding.
+
+| Date | Record | Calculation in decimal | Interpretation |
+| --- | --- | --- | --- |
+| 25 Dec 2026 | `76 00 47 18` | 71 × 128 + 24 = 9,112 | Matches the HP reading |
+| 25–26 Dec | `76 01 03 36` | 3 × 128 + 54 = 438 | Matches the ELEC reading |
+| 26 Dec | `76 00 47 1D` | 71 × 128 + 29 = 9,117 | Inferred HP increase of 5 h |
+| 27 Dec | `76 00 47 22` | 71 × 128 + 34 = 9,122 | Verified against the HP display |
+| 25–27 Dec | `76 02 00 00` | 0 | Unknown selector, observed during both idle and active heating |
+
+The earlier 9,121 h reading would encode as `76 00 47 21`, but the three exchanges above carried selector `02`. The later 9,122 h capture verifies the HP interpretation independently. Selector `01` matches the 438 h electric heater reading. A second distinct ELEC reading would help confirm it.
+
+Track each selector separately. When a different selector arrives, keep the previous HP reading and its timestamp. A zero for selector `02` does not reset the HP total. WaterPAC shows the last observed totals on the web dashboard and publishes [operating hours over MQTT](MQTT.md#operating-hours).
+
+### Other observations
+
+- Tag `7E` stayed at `7E 30 00 00` in all sampled replies.
+- The record at offset 40 in 48-byte replies changed from `77 01 7A 00` on 26 December to `77 01 6F 00` on 27 December. The 44-byte replies lack this record. Its units and meaning remain unknown.
+- Bytes 10–11 were `00 02` when the compressor flag in byte 9 was set and `00 00` otherwise. This correlation does not establish their function.
 
 ## Sharing an example
 

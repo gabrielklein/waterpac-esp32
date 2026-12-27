@@ -1,4 +1,5 @@
 #include "network.h"
+#include "firmware.h"
 #include "../web/language.h"
 #include "../web/pages.h"
 #include "access/control.hpp"
@@ -197,7 +198,7 @@ void values() {
   portENTER_CRITICAL(&mux);
   r = latest;
   portEXIT_CRITICAL(&mux);
-  char temps[80] = "null", buf[1280], extra[460], dumps[200]{}, identity[144]{};
+  char temps[80] = "null", buf[1408], hours[128], extra[460], dumps[200]{}, identity[144]{};
   if (http.arg("hex") == "1") {
     describeDumps(dumps, r.dumps);
     snprintf(identity, sizeof identity,
@@ -205,6 +206,7 @@ void values() {
              WiFi.macAddress().c_str(), WiFi.localIP().toString().c_str());
   }
   const auto now = nowMs();
+  describeHours(hours, r.hours, now);
   describe(extra, sizeof extra, r.command, r, now);
   if (r.replies)
     snprintf(temps, sizeof temps, "[%.1f,%.1f,%.1f,%.1f,%.1f]",
@@ -212,12 +214,12 @@ void values() {
              r.temps[3] / 10., r.temps[4] / 10.);
   snprintf(
       buf, sizeof buf,
-      R"({"frames":%u,"replies":%u,"online":%s,"age":%u,"values":%s,"bursts":%u,"invalid":%u,"overflow":%u,"faults":%u,"access":"%s","readOnly":%d,"remaining":%u,"rssi":%d,%s%s%s})",
+      R"({"frames":%u,"replies":%u,"online":%s,"age":%u,"values":%s,"bursts":%u,"invalid":%u,"overflow":%u,"faults":%u,"access":"%s","readOnly":%d,"remaining":%u,"rssi":%d,%s%s%s%s})",
       r.frames, r.replies, r.online ? "true" : "false",
       unsigned((now - r.measured) / 1000), temps, r.bursts, r.invalid,
       r.overflow, r.faults,
       accessPolicy::name(grant.effective(policy, nowMs())),
-      !selected.maySend(), grant.remaining(nowMs()), int(WiFi.RSSI()), extra, dumps, identity);
+      !selected.maySend(), grant.remaining(nowMs()), int(WiFi.RSSI()), extra, hours, dumps, identity);
   reply(200, buf);
 }
 ecoTest::Gate gate, webGate;
@@ -347,6 +349,41 @@ void radioSettings(bool post) {
   delay(250);
   ESP.restart();
 }
+FirmwareUpload firmware;
+
+bool validPost(const String &ip) {
+  return http.method() == HTTP_POST &&
+         (http.hostHeader() == ip || http.hostHeader() == ip + ":80") &&
+         http.header("Origin") == "http://" + ip &&
+         http.header("X-Setup-Token") == token;
+}
+
+// WebServer invokes upload callbacks before route().
+void receiveFirmware() {
+  auto &file = http.upload();
+  switch (file.status) {
+  case UPLOAD_FILE_START:
+    if (firmware.attempted) return firmware.cancel();
+    firmware.attempted = true;
+    if (setupMode || !validPost(http.client().localIP().toString()) ||
+        !grant.permits(policy, false, 2, nowMs()))
+      return;
+    firmware.authorized = true;
+    if (file.name == "firmware" && file.filename.endsWith(".bin"))
+      firmware.begin(http.header("X-OTA-Size").toInt());
+    break;
+  case UPLOAD_FILE_WRITE:
+    if (firmware.authorized) firmware.write(file.buf, file.currentSize);
+    break;
+  case UPLOAD_FILE_END:
+    firmware.finish();
+    break;
+  case UPLOAD_FILE_ABORTED:
+    firmware.cancel();
+    break;
+  }
+}
+
 void route() {
   http.sendHeader("X-Frame-Options", "DENY");
   String path = http.uri(), ip = http.client().localIP().toString();
@@ -366,8 +403,7 @@ void route() {
     if (http.hostHeader() != ip && http.hostHeader() != ip + ":80")
       return deny();
   }
-  if (post && (http.header("Origin") != "http://" + ip ||
-               http.header("X-Setup-Token") != token))
+  if (post && !validPost(ip))
     return deny();
   if (!post && path == "/language.js") {
     const char *type = "application/javascript; charset=utf-8";
@@ -379,6 +415,15 @@ void route() {
     return http.send(204);
   if (setupMode)
     return portal(path, post);
+  if (post && path == "/api/ota") {
+    if (!grant.permits(policy, false, 2, nowMs())) return deny();
+    if (!firmware.authorized) return deny();
+    if (!firmware.install()) return reply(400, "{}");
+    reply(200, "{\"restart\":true}");
+    delay(500);
+    ESP.restart();
+    return;
+  }
   if (path=="/api/radio"){
     if(!grant.permits(policy,false,2,nowMs()))return deny();
     return radioSettings(post);
@@ -403,7 +448,8 @@ void route() {
     if (path != "/api/settings")
       return deny();
     if (!post)
-      return reply(200, String("{\"policy\":") + policy +
+      return reply(200, String("{\"version\":\"") + packed::firmwareVersion +
+                            "\",\"policy\":" + policy +
                             ",\"readOnly\":" + (selected.maySend() ? "0" : "1") +
                             ",\"rotate\":" + (rotate ? "true" : "false") +
                             ",\"token\":\"" + token + "\"}");
@@ -496,8 +542,9 @@ void service(void *) {
     connectWifi();
     retryAt = nowMs() + 30000;
   }
-  const char *keys[] = {"Origin", "X-Setup-Token", "Accept-Encoding", "If-None-Match"};
-  http.collectHeaders(keys, 4);
+  const char *keys[] = {"Origin", "X-Setup-Token", "Accept-Encoding", "If-None-Match", "X-OTA-Size"};
+  http.collectHeaders(keys, sizeof keys / sizeof keys[0]);
+  http.on("/api/ota", HTTP_POST, route, receiveFirmware);
   // Keep all requests behind the same checks, including captive probes.
   for (const char *path :
        {"/", "/api/radio", "/controls", "/api/controls", "/diagnostics", "/settings", "/api/settings", "/api/mqtt",
@@ -516,6 +563,11 @@ void service(void *) {
     if (setupMode)
       dns.processNextRequest();
     http.poll();
+    // Parsing and dispatch are synchronous, including on dropped connections.
+    if (firmware.attempted) {
+      firmware.cancel();
+      firmware = FirmwareUpload{};
+    }
     auto now = nowMs();
     if (setupMode && scanAt && now >= scanAt) {
       scanAt = 0;

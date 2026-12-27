@@ -1,4 +1,5 @@
 """Precompress the static ESP32 pages without including live data or tokens."""
+from datetime import date
 import gzip
 import hashlib
 import re
@@ -26,6 +27,7 @@ def assets(root):
 def generate(root, out):
     files = assets(root)
     lines = ['#pragma once', 'namespace packed {',
+             f'constexpr char firmwareVersion[] = "{date.today():%Y.%m.%d}";',
              'struct Asset { const unsigned char *data; unsigned size; const char *etag; };',
              'constexpr char revision[] = "' + version(files['language']) + '";']
     for name, raw in files.items():

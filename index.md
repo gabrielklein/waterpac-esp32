@@ -85,3 +85,27 @@ Open [**Settings → MQTT**](docs/screenshots/mqtt.png), enter the broker and to
 With a prefix of `boiler`, subscribe to `boiler/state` for JSON, `boiler/water` for tank temperature and `boiler/availability` for connectivity. New readings depend on radio activity. See the [MQTT reference](MQTT.md) for details.
 
 [Project overview](README.md) · [MIT License](LICENSE)
+
+## Firmware updates over Wi-Fi
+
+**Settings → Firmware update** shows the installed version as the build computer’s
+local date in `YYYY.MM.DD` format. Builds made on the same day share a version.
+The same value is available in the `version` field of `GET /api/settings`.
+
+Flash an OTA-capable build over USB once. For later updates, build with
+`pio run -e tenstar` and use the following steps on a trusted local network.
+
+1. Open **Settings → Firmware update** with Full access. Choose
+   `.pio/build/tenstar/firmware.bin` from a trusted WaterPAC build for this board.
+2. Select **Install and restart** and confirm. Keep power connected through
+   verification and restart. Reload the page when the device reconnects.
+
+WaterPAC writes to the inactive application slot and checks the image before
+switching boot slots. Wi-Fi, radio and MQTT settings remain in separate storage.
+An interrupted transfer leaves the current slot selected. If the connection
+drops during restart, check the device before retrying. Use USB for recovery
+or changes to the partition layout.
+
+Anyone who can reach Settings with Full access can install firmware remotely.
+Keep WaterPAC on a trusted network. The interface uses plain HTTP and the
+project check does not authenticate the firmware publisher.

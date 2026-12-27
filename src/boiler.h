@@ -99,6 +99,41 @@ struct Command {
   }
 };
 
+struct HourCounter {
+  uint64_t received = 0;
+  uint16_t hours = 0;
+};
+
+struct OperatingHours {
+  HourCounter hp, electric;
+
+  // Called only for decoded replies from the selected pair. One selector per
+  // frame. A missing or unknown selector must not clear a previous total.
+  void observe(const FL &f, uint64_t now) {
+    if (f.length != 44 && f.length != 48)
+      return;
+    const auto *b = f.data;
+    uint8_t check = 0;
+    for (unsigned i = 3; i < f.length - 1; ++i)
+      check ^= b[i];
+    if (check)
+      return;
+    const uint8_t *record = nullptr;
+    for (unsigned i = 12; i < f.length - 4; i += 4) {
+      if (b[i] != 0x76)
+        continue;
+      if (record)
+        return;
+      record = b + i;
+    }
+    if (!record || record[1] > 1 || record[2] > 127 || record[3] > 127)
+      return;
+    HourCounter &counter = record[1] == 0 ? hp : electric;
+    counter.hours = (record[2] << 7) | record[3];
+    counter.received = now;
+  }
+};
+
 enum Equipment {
   Compressor = 1,
   PossibleHighSpeed = 2,

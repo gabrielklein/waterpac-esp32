@@ -2,6 +2,21 @@
 // English is both the lookup key and fallback. Columns are French, Italian, German.
 constexpr char languageJS[] = R"JS(
 const translations={
+"Installed version":["Version installée","Versione installata","Installierte Version"],
+"Firmware update":["Mise à jour du firmware","Aggiornamento firmware","Firmware-Update"],
+"Choose a trusted WaterPAC firmware.bin for Tenstar. Keep power connected.":["Choisissez un fichier firmware.bin WaterPAC fiable pour Tenstar. Ne coupez pas l’alimentation.","Scegli un firmware.bin WaterPAC affidabile per Tenstar. Non scollegare l’alimentazione.","Vertrauenswürdige WaterPAC-Datei firmware.bin für Tenstar wählen. Stromversorgung nicht trennen."],
+"Install and restart":["Installer et redémarrer","Installa e riavvia","Installieren und neu starten"],
+"Install firmware and restart WaterPAC?":["Installer le firmware et redémarrer WaterPAC ?","Installare il firmware e riavviare WaterPAC?","Firmware installieren und WaterPAC neu starten?"],
+"Uploading and verifying firmware…":["Transfert et vérification du firmware…","Caricamento e verifica del firmware…","Firmware wird hochgeladen und geprüft…"],
+"Firmware installed. Reload after WaterPAC restarts.":["Firmware installé. Rechargez la page après le redémarrage de WaterPAC.","Firmware installato. Ricarica la pagina dopo il riavvio di WaterPAC.","Firmware installiert. Seite nach dem Neustart von WaterPAC neu laden."],
+"Firmware rejected. Check the file.":["Firmware refusé. Vérifiez le fichier.","Firmware rifiutato. Controlla il file.","Firmware abgelehnt. Datei prüfen."],
+"Connection lost. Check WaterPAC before retrying.":["Connexion perdue. Vérifiez WaterPAC avant de réessayer.","Connessione persa. Controlla WaterPAC prima di riprovare.","Verbindung verloren. WaterPAC vor erneutem Versuch prüfen."],
+"Update failed. Please try again.":["Échec de la mise à jour. Réessayez.","Aggiornamento non riuscito. Riprova.","Update fehlgeschlagen. Bitte erneut versuchen."],
+"Operating hours":["Heures de fonctionnement","Ore di funzionamento","Betriebsstunden"],
+"Heat pump":["Pompe à chaleur","Pompa di calore","Wärmepumpe"],
+"(provisional)":["(provisoire)","(provvisorio)","(vorläufig)"],
+"{0} min ago":["Il y a {0} min","{0} min fa","Vor {0} Min."],
+"{0} h ago":["Il y a {0} h","{0} h fa","Vor {0} Std."],
 "Radio pairing":["Association radio", "Abbinamento radio", "Funkzuordnung"],
 "Listening for FL exchanges at 868.26 MHz. Wake your remote to identify your pair.":["Écoute des échanges FL à 868,26 MHz. Réveille la télécommande pour identifier la paire.", "Ascolto degli scambi FL a 868,26 MHz. Attiva il telecomando per identificare la coppia.", "FL-Empfang auf 868,26 MHz. Fernbedienung aktivieren, um das Gerätepaar zu erkennen."],
 "Remote ID \u2192 Heater ID":["ID télécommande → ID chauffe-eau", "ID telecomando → ID scaldacqua", "ID Fernbedienung → ID Speicher"],

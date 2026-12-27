@@ -280,13 +280,14 @@ void begin(Preferences &prefs) {
 }
 void initQueue() { frames = xQueueCreate(8, sizeof(Sample)); }
 void station(bool connected) { ready = connected; }
-void capture(const Command &c, const Measurement &m, const uint8_t *b,
-             unsigned len) {
+void capture(const Command &c, const Measurement &m, const OperatingHours &hours,
+             const uint8_t *b, unsigned len) {
   if (!frames || len > 48)
     return;
   Sample s;
   s.command = c;
   s.reading = m;
+  s.hours = hours;
   s.length = len;
   memcpy(s.bytes, b, len);
   if (xQueueSend(frames, &s, 0) != pdTRUE)

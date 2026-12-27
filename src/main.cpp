@@ -321,13 +321,16 @@ void displayStatus() {
   else
     strcpy(text, "--.-");
   canvas.setTextColor(valueColor, bg);
-  const int digits = canvas.textWidth(text, 6);
-  const int left = (240 - digits - 38) / 2;
+  const char *unit = replies && !current ? "C ??" : "C";
+  const int suffix = 17 + canvas.textWidth(unit, 4);
+  const int font = canvas.textWidth(text, 6) + suffix <= 240 ? 6 : 4;
+  const int digits = canvas.textWidth(text, font);
+  const int left = (240 - digits - suffix) / 2;
   canvas.setTextDatum(TL_DATUM);
-  canvas.drawString(text, left, y, 6);
+  canvas.drawString(text, left, y + (font == 6 ? 0 : 14), font);
   canvas.drawCircle(left + digits + 9, y + 13, 4, valueColor);
   canvas.drawCircle(left + digits + 9, y + 13, 3, valueColor);
-  canvas.drawString("C", left + digits + 17, y + 14, 4);
+  canvas.drawString(unit, left + digits + 17, y + 14, 4);
   finishBand(18, 48);
 
   y = beginBand(66, 20);
@@ -438,8 +441,10 @@ void loop() {
         const bool rawOnly = selected.profile == waterpac::Raw;
         bool command = !rawOnly && reading.command.update(parser, now, ids);
         bool valid = !rawOnly && decoded;
-        if (valid)
+        if (valid) {
           static_cast<Measurement &>(reading) = probe;
+          reading.hours.observe(parser, now);
+        }
         if (rawOnly) {
           reading.dumps.store(parser);
           listen();
@@ -461,7 +466,7 @@ void loop() {
         Serial.println();
         if (command || valid) {
           publish();
-          boilerMqtt::capture(reading.command, reading, parser.data, len);
+          boilerMqtt::capture(reading.command, reading, reading.hours, parser.data, len);
         }
         if (replyDeadline && valid && now <= replyDeadline) {
           replyMs = unsigned(500 - (replyDeadline - now));
