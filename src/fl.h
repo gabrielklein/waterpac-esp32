@@ -2,6 +2,16 @@
 #include <stdint.h>
 
 // Raw 9600 symbols/s. A Manchester pair 10 encodes 1, 01 encodes 0.
+struct DecodeStatus {
+  const char *reason = "";
+  int offset = -1;
+  bool fail(const char *why, int pos = -1) {
+    reason = why;
+    offset = pos;
+    return false;
+  }
+};
+
 struct FL {
   uint32_t window = 0;
   uint8_t data[48] = {};
@@ -49,21 +59,27 @@ struct FL {
     return false;
   }
   bool temperatures(int16_t *out) const {
+    DecodeStatus status;
+    return temperatures(out, status);
+  }
+  bool temperatures(int16_t *out, DecodeStatus &status) const {
     if (length != 44 && length != 48)
       return false;
     const uint8_t ids[] = {0x61, 0x64, 0x6f, 0x73, 0x65};
     unsigned found = 0;
-    for (unsigned i = 12; i < length - 4; i += 4) {
+    for (unsigned i = 8; i < length - 4; i += 4) {
       for (int j = 0; j < 5; ++j) {
         if (data[i] != ids[j])
           continue;
         unsigned a = data[i + 1], b = data[i + 2], f = data[i + 3];
-        if (a > 127 || b > 127 || f > 3 || (found & (1 << j)))
-          return false;
+        if (found & (1 << j)) return status.fail("Duplicate sensor", i);
+        if (a > 127 || b > 127)
+          return status.fail("Invalid sensor byte", i + (a > 127 ? 1 : 2));
+        if (f > 3) return status.fail("Unknown sensor flags", i + 3);
         out[j] = int16_t((a << 8) | b | ((f & 1) << 15) | ((f & 2) << 6));
         found |= 1 << j;
       }
     }
-    return found == 31;
+    return found == 31 || status.fail("Missing sensor");
   }
 };

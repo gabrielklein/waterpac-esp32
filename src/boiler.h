@@ -16,13 +16,25 @@ inline void encodeHex(const uint8_t *data, unsigned length, char (&out)[N]) {
 // Retain the complete FL bytes, including fields we do not yet interpret.
 struct FrameDumps {
   uint8_t remote[24]{}, boiler[48]{};
+  uint64_t remoteReceived = 0;
+  DecodeStatus remoteStatus;
+  unsigned remoteRejected = 0;
   unsigned boilerLength = 0;
-  void store(const FL &f) {
-    if (f.length == sizeof remote)
+  uint64_t boilerReceived = 0;
+  DecodeStatus status;
+  unsigned rejected = 0;
+  void store(const FL &f, uint64_t now = 0, DecodeStatus result = {}) {
+    if (f.length == sizeof remote) {
       memcpy(remote, f.data, f.length);
-    else if (f.length == 44 || f.length == 48) {
+      remoteReceived = now;
+      remoteStatus = result;
+      if (*result.reason) ++remoteRejected;
+    } else if (f.length == 44 || f.length == 48) {
       memcpy(boiler, f.data, f.length);
       boilerLength = f.length;
+      boilerReceived = now;
+      status = result;
+      if (*status.reason) ++rejected;
     }
   }
 };
@@ -84,10 +96,18 @@ struct Command {
     return selector == 2 && level == 50 ? "LO" : "?";
   }
   bool update(const FL &f, uint64_t now, uint32_t ids = waterpac::original) {
+    DecodeStatus status;
+    return decode(f, now, ids, status);
+  }
+  bool decode(const FL &f, uint64_t now, uint32_t ids, DecodeStatus &status) {
+    status = {};
     const auto *b = f.data;
-    if (!ids || f.length != 24 || waterpac::pairId(f) != ids || b[7] != 7 ||
-        b[8] != 0x46 || b[12] != 0x70 || b[16] != 0x74)
-      return false;
+    if (f.length != 24) return status.fail("Unexpected length", 2);
+    if (!ids || waterpac::pairId(f) != ids) return status.fail("Unknown pair");
+    if (b[7] != 7 || b[8] != 0x46)
+      return status.fail("Unexpected header", b[7] != 7 ? 7 : 8);
+    if (b[12] != 0x70 || b[16] != 0x74)
+      return status.fail("Unexpected command field", b[12] != 0x70 ? 12 : 16);
     received = now;
     mode = b[9];
     target = b[10];
@@ -119,7 +139,7 @@ struct OperatingHours {
     if (check)
       return;
     const uint8_t *record = nullptr;
-    for (unsigned i = 12; i < f.length - 4; i += 4) {
+    for (unsigned i = 8; i < f.length - 4; i += 4) {
       if (b[i] != 0x76)
         continue;
       if (record)
@@ -146,14 +166,26 @@ struct Measurement {
   int16_t temps[5] = {};
   uint8_t state = 0;
   bool update(const FL &f, uint64_t now, uint32_t ids = waterpac::original) {
+    DecodeStatus status;
+    return decode(f, now, ids, status);
+  }
+  bool decode(const FL &f, uint64_t now, uint32_t ids, DecodeStatus &status) {
+    status = {};
     const auto *b = f.data;
     int16_t next[5];
-    if (!ids || (f.length != 44 && f.length != 48) ||
-        waterpac::pairId(f) != ids || b[7] != 8 || b[8] != 0x45 ||
-        !f.temperatures(next))
-      return false;
+    if (f.length != 44 && f.length != 48) return status.fail("Unexpected length", 2);
+    if (!ids || waterpac::pairId(f) != ids) return status.fail("Unknown pair");
+    if (b[7] != 8) return status.fail("Unexpected header", 7);
+    unsigned equipment = 0;
+    for (unsigned i = 8; i < f.length - 4; i += 4) {
+      if (b[i] != 0x45) continue;
+      if (equipment) return status.fail("Duplicate equipment record", i);
+      equipment = i;
+    }
+    if (!equipment) return status.fail("Missing equipment record");
+    if (!f.temperatures(next, status)) return false;
     memcpy(temps, next, sizeof next);
-    state = b[9];
+    state = b[equipment + 1];
     measured = now;
     return true;
   }

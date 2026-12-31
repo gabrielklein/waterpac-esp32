@@ -30,7 +30,7 @@ These screenshots show the English interface with simulated readings and example
 | --- | --- |
 | [![Dashboard showing 52 °C tank water and an Auto target of 55 °C](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png) | [![MQTT settings with TLS and Home Assistant discovery enabled](docs/screenshots/mqtt.png)](docs/screenshots/mqtt.png) |
 
-**Diagnostics history** shows remote commands alongside heater replies.
+**Diagnostics history** shows remote commands alongside heater replies. Open **Remote frames** or **Boiler frames** for the last 60 hex dumps in each direction, including [rejection reasons and byte offsets](PROTOCOL.md#reading-a-diagnostics-dump).
 
 ![History showing the remote setpoint, tank temperature and active equipment](docs/screenshots/history.png)
 

@@ -10,6 +10,10 @@ WaterPAC listens at 868.26 MHz using 2-FSK at 9,600 symbols per second. The rece
 
 The remote normally polls about every ten minutes while idle. During discovery, WaterPAC matches a reply to a request when the two IDs appear in reverse order within 500 ms. The latest dumps may come from different exchanges. Check their ages before comparing them.
 
+Open **Remote frames** or **Boiler frames** in Diagnostics to inspect the last 60 complete requests or replies accepted by the selected pair and frame-length profile. This RAM log clears on restart. A rejected reply appears with its decoder error and, when available, the hexadecimal byte offset. It does not update temperatures, equipment, operating hours or MQTT readings. In raw mode the decoder status describes whether a frame could be decoded, even though measurements are disabled.
+
+`GET /api/v1/remote-frames` and `GET /api/v1/boiler-frames` return newest-first rows of `[age_seconds, reason, offset, hex]`. An empty reason indicates successful decoding. Offset `-1` means no individual byte was identified. In `GET /api/v1/values?hex=1`, `boiler_age` refers to the latest dump when present, while `age` refers to the last valid measurement. Check `replies` before using the measurement age. The cumulative `remote_rejected` and `rejected` counts are separate from Manchester and framing errors.
+
 **Offsets start at zero.** Each pair of hex digits is one byte. Offsets and lengths below are decimal. Byte values are hexadecimal unless marked otherwise. Let `N` be the total number of decoded bytes.
 
 | Offset | Value | Meaning |
@@ -18,7 +22,8 @@ The remote normally polls about every ten minutes while idle. During discovery, 
 | 2 | `15`, `29` or `2D` | Add 3 to get 24, 44 or 48 bytes respectively |
 | 3–4 | `00 60` | Fixed bytes checked by WaterPAC |
 | 5–6 | Two bytes | Presumed remote ID in requests, heater ID in replies |
-| 7–8 | `07 46` or `08 45` | Remote request or heater reply respectively |
+| 7 | `07` or `08` | Remote request or heater reply respectively |
+| 8 | `46` in requests | Replies start their first tagged record here |
 | N−4 to N−3 | Two bytes | Presumed heater ID in requests, remote ID in replies |
 | N−2 | Varies | XOR checksum of offsets 3 through N−3 inclusive |
 | N−1 | `77` | End marker |
@@ -53,7 +58,7 @@ For example, `74 02 00 32` at offsets 16–19 means P2 low. The selector for P4 
 
 ### Equipment flags
 
-Byte 9 is a bitmask. Test each mask independently. A reply immediately after a command may still show the preceding equipment state.
+The byte after tag `45` is a bitmask. In the examples below the tag starts at offset 8. A 44-byte reply captured on 31 December placed `6F` at offset 8 and `45` at offset 24. Test each mask independently. A reply immediately after a command may still show the preceding equipment state.
 
 | Mask | Meaning when set |
 | --- | --- |
@@ -67,7 +72,7 @@ For example, `09` combines `01` and `08` (compressor and fan). With the electric
 
 ### Temperature fields
 
-Starting at offset 12, read four bytes at a time until the final four-byte trailer. Each record has the form `tag A B F`. Identify sensors by tag because their order in the frame can differ from the display order.
+Starting at offset 8, read four bytes at a time until the final four-byte trailer. Each record has the form `tag A B F`. Identify sensors by tag because their order in the frame can differ from the display order.
 
 | Display | Tag | WaterPAC label |
 | --- | --- | --- |
@@ -181,7 +186,8 @@ Both tables use **exchange 2**. The same offset can mean different things in eac
 | 02 | `2D` | Length excluding the first three bytes |
 | 03–04 | `00 60` | Fixed header |
 | 05–06 | `33 44` | Heater ID |
-| 07–08 | `08 45` | Reply marker |
+| 07 | `08` | Reply marker |
+| 08 | `45` | Equipment record tag, shown first in this example |
 | 09 | `09` | Compressor and fan on, electric heater and external request off |
 | 10–11 | `00 02` | Unknown |
 | 12–15 | `6F 01 27 02` | T03 · Tank water, 42.3 °C |

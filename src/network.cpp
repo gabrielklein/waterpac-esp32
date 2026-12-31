@@ -21,6 +21,18 @@ waterpac::Selection selected{0,waterpac::Raw};
 waterpac::Discovery discovery;
 constexpr bool originalUnit = false;
 History history;
+struct FrameRecord {
+  uint64_t received;
+  DecodeStatus status;
+  uint8_t bytes[48]{};
+  unsigned length;
+  FrameRecord(uint64_t time = 0, DecodeStatus result = {}, const uint8_t *data = nullptr,
+              unsigned size = 0)
+      : received(time), status(result), length(size <= sizeof bytes ? size : 0) {
+    if (length) memcpy(bytes, data, length);
+  }
+};
+HistoryRing<FrameRecord> boilerFrames, remoteFrames;
 Network screen = {"Wi-Fi ...", true};
 BoilerServer http;
 DNSServer dns;
@@ -193,17 +205,45 @@ void sendHistory() {
   json += ']';
   reply(200, json);
 }
+void sendFrames(const HistoryRing<FrameRecord> &frames) {
+  String result = "[";
+  if (!result.reserve(12000)) return reply(503, "{}");
+  const auto now = nowMs();
+  unsigned head, count;
+  portENTER_CRITICAL(&mux);
+  head = frames.head;
+  count = frames.count;
+  portEXIT_CRITICAL(&mux);
+  for (unsigned i = 0; i < count; ++i) {
+    portENTER_CRITICAL(&mux);
+    auto frame = frames.samples[(head + History::limit - 1 - i) % History::limit];
+    portEXIT_CRITICAL(&mux);
+    if (frame.received > now) continue;
+    char hex[97], line[196];
+    encodeHex(frame.bytes, frame.length, hex);
+    snprintf(line, sizeof line, R"(%s[%u,"%s",%d,"%s"])", result.length() > 1 ? "," : "",
+             unsigned((now - frame.received) / 1000), frame.status.reason,
+             frame.status.offset, hex);
+    result += line;
+  }
+  result += ']';
+  reply(200, result);
+}
 void values() {
   Reading r;
   portENTER_CRITICAL(&mux);
   r = latest;
   portEXIT_CRITICAL(&mux);
-  char temps[80] = "null", buf[1408], hours[128], extra[460], dumps[200]{}, identity[144]{};
+  char temps[80] = "null", buf[1800], hours[128], extra[460], dumps[200]{}, identity[420]{};
   if (http.arg("hex") == "1") {
     describeDumps(dumps, r.dumps);
     snprintf(identity, sizeof identity,
-             R"(,"hostname":"%s","mac":"%s","ip":"%s")", ap,
-             WiFi.macAddress().c_str(), WiFi.localIP().toString().c_str());
+             R"(,"hostname":"%s","mac":"%s","ip":"%s","boiler_age":%u,"rejected":%u,"reject_reason":"%s","reject_offset":%d,"remote_age":%u,"remote_rejected":%u,"remote_reason":"%s","remote_offset":%d)", ap,
+             WiFi.macAddress().c_str(), WiFi.localIP().toString().c_str(),
+             unsigned((nowMs() - r.dumps.boilerReceived) / 1000), r.dumps.rejected,
+             r.dumps.status.reason, r.dumps.status.offset,
+             unsigned((nowMs() - r.dumps.remoteReceived) / 1000), r.dumps.remoteRejected,
+             r.dumps.remoteStatus.reason, r.dumps.remoteStatus.offset);
   }
   const auto now = nowMs();
   describeHours(hours, r.hours, now);
@@ -480,6 +520,10 @@ void route() {
       return http.send_P(403, "text/html; charset=utf-8", lockedPage);
     return deny();
   }
+  if (path == "/api/v1/boiler-frames")
+    return sendFrames(boilerFrames);
+  if (path == "/api/v1/remote-frames")
+    return sendFrames(remoteFrames);
   if (path == "/api/v1/history")
     return sendHistory();
   if (path == "/api/v1/values")
@@ -693,6 +737,10 @@ Network publishReading(const Reading &r) {
     history.commands.append(r.command);
   if (r.replies != latest.replies)
     history.append(r);
+  if (r.dumps.boilerReceived != latest.dumps.boilerReceived && r.dumps.boilerLength)
+    boilerFrames.append({r.dumps.boilerReceived, r.dumps.status, r.dumps.boiler, r.dumps.boilerLength});
+  if (r.dumps.remoteReceived != latest.dumps.remoteReceived)
+    remoteFrames.append({r.dumps.remoteReceived, r.dumps.remoteStatus, r.dumps.remote, sizeof r.dumps.remote});
   latest = r;
   Network n = screen;
   portEXIT_CRITICAL(&mux);

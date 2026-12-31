@@ -234,6 +234,10 @@ details{margin-top:18px} #log td,#log th{padding:10px 14px;font:14px system-ui;w
 <article class="readings"><h2 data-icon="🌡️" data-i18n="Boiler → Remote · HEX">Boiler → Remote · HEX</h2>
 <small id="boilerMeta">—</small><pre id="boilerHex"></pre></article>
 </div>
+<details id="remoteFrames" class="readings"><summary data-i18n="Remote frames · last 60">Remote frames · last 60</summary>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto"></pre></details>
+<details id="boilerFrames" class="readings"><summary data-i18n="Boiler frames · last 60">Boiler frames · last 60</summary>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto"></pre></details>
 <details id="history" class="readings"><summary data-icon="🕘" data-i18n="History · last 60 frames">History · last 60 frames</summary>
 <div class="table-wrap"><table id="log"><thead><tr><th data-i18n="Age"></th><th data-i18n="Source"></th><th data-i18n="Setpoint"></th><th data-i18n="Tank water · T03"></th><th data-i18n="Operating mode"></th><th data-i18n="Active equipment"></th><th>T01</th><th>T02</th><th>T04</th><th>T05</th></tr></thead><tbody></tbody></table></div></details>
 <section class="readings"><div class="section-heading"><h2 id="section" data-icon="📻" data-i18n="Radio diagnostics">Radio diagnostics</h2>
@@ -309,9 +313,38 @@ function showDump(id,raw,age,stale){
   pre.append(line);
  }
 }
+function rejection(reason,offset){
+ return t(reason)+(offset>=0?' · '+t('Byte {0}',hex(offset)):'');
+}
+function frameHistory(source){
+ const frameLog=el(source+'Frames');
+ let loadingFrames=false;
+ async function loadFrames(){
+  if(!frameLog.open||loadingFrames)return;
+  loadingFrames=true;
+  const output=frameLog.querySelector('pre');
+  try{
+   const response=await fetch('/api/v1/'+source+'-frames');
+   if(!response.ok)throw Error();
+   const rows=await response.json();
+   output.textContent=rows.map(([age,reason,offset,raw])=>
+    t('{0} s ago',age)+' · '+(reason?rejection(reason,offset):t('Decoded'))+'\n'+raw.match(/../g).join(' ')
+   ).join('\n\n')||t(source==='remote'?'Waiting for the remote':'Waiting for the heater');
+  }catch{output.textContent=t('Offline · readings paused')}
+  finally{loadingFrames=false}
+ }
+ frameLog.ontoggle=loadFrames;
+ return loadFrames;
+}
+const loadRemote=frameHistory('remote'),loadBoiler=frameHistory('boiler');
 watchValues(d=>{
- showDump('remote',d.remote_hex,d.command?.age,d.command_stale);
- showDump('boiler',d.boiler_hex,d.values?d.age:null,d.stale);
+ loadRemote();loadBoiler();
+ showDump('remote',d.remote_hex,d.remote_age??d.command?.age,!!d.remote_reason||d.command_stale);
+ if(d.remote_reason)el('remoteMeta').textContent+=' · '+rejection(d.remote_reason,d.remote_offset);
+ if(d.remote_rejected)el('remoteMeta').textContent+=' · '+t('Rejected: {0}',d.remote_rejected);
+ showDump('boiler',d.boiler_hex,d.boiler_age??(d.values?d.age:null),!!d.reject_reason||d.stale);
+ if(d.reject_reason)el('boilerMeta').textContent+=' · '+rejection(d.reject_reason,d.reject_offset);
+ if(d.rejected)el('boilerMeta').textContent+=' · '+t('Rejected: {0}',d.rejected);
  el('receiver').textContent=t(d.online?'Listening':'SPI / RX error');
  el('receiver').classList.toggle('stale',!d.online);
  el('radio').textContent=t('Frames {0} · Replies {1}',d.frames,d.replies);

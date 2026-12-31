@@ -429,24 +429,26 @@ void loop() {
         const auto selected = radioSelection();
         const auto ids = waterpac::pairId(parser);
         Measurement probe;
-        const bool decoded = probe.update(parser, now, ids);
-        Command requestProbe;
-        discoverRadio(ids, parser.length,
-                      decoded || requestProbe.update(parser, now, ids), now);
+        DecodeStatus status;
+        const bool decoded = probe.decode(parser, now, ids, status);
+        Command requestProbe = reading.command;
+        const bool request = parser.length == 24 && requestProbe.decode(parser, now, ids, status);
+        discoverRadio(ids, parser.length, decoded || request, now);
         if (!ids || ids != selected.ids || !selected.accepts(parser.length)) {
           listen();
           break;
         }
         ++packets;
         const bool rawOnly = selected.profile == waterpac::Raw;
-        bool command = !rawOnly && reading.command.update(parser, now, ids);
+        bool command = !rawOnly && request;
+        if (command) reading.command = requestProbe;
+        reading.dumps.store(parser, now, status);
         bool valid = !rawOnly && decoded;
         if (valid) {
           static_cast<Measurement &>(reading) = probe;
           reading.hours.observe(parser, now);
         }
         if (rawOnly) {
-          reading.dumps.store(parser);
           listen();
           publish();
           break;
@@ -456,16 +458,16 @@ void loop() {
           recent.observe(parser, valid, now);
         if (valid)
           ++replies;
-        if (command || valid)
-          reading.dumps.store(parser);
         unsigned len = parser.length;
         listen();
         Serial.printf("FL %lu %u ", (unsigned long)millis(), len);
         for (unsigned j = 0; j < len; j++)
           Serial.printf("%02X", parser.data[j]);
         Serial.println();
+        publish();
+        if (!command && !valid)
+          Serial.printf("Rejected: %s at %d\n", status.reason, status.offset);
         if (command || valid) {
-          publish();
           boilerMqtt::capture(reading.command, reading, reading.hours, parser.data, len);
         }
         if (replyDeadline && valid && now <= replyDeadline) {

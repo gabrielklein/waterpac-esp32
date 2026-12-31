@@ -2,6 +2,19 @@
 // English is both the lookup key and fallback. Columns are French, Italian, German.
 constexpr char languageJS[] = R"JS(
 const translations={
+"Duplicate equipment record":["État des équipements en double","Stato apparecchiature duplicato","Doppelter Gerätestatus"],
+"Missing equipment record":["État des équipements manquant","Stato apparecchiature mancante","Gerätestatus fehlt"],
+"Remote frames · last 60":["Trames de la télécommande · 60 dernières","Trame del telecomando · ultime 60","Fernbedienungstelegramme · letzte 60"],
+"Unexpected command field":["Champ de commande inattendu","Campo di comando imprevisto","Unerwartetes Befehlsfeld"],
+"Boiler frames · last 60":["Trames du chauffe-eau · 60 dernières","Trame del boiler · ultime 60","Speichertelegramme · letzte 60"],
+"Byte {0}":["Octet {0}","Byte {0}","Byte {0}"],
+"Rejected: {0}":["Rejetées : {0}","Scartate: {0}","Verworfen: {0}"],
+"Decoded":["Décodée","Decodificata","Dekodiert"],
+"Unexpected header":["En-tête inattendu","Intestazione imprevista","Unerwarteter Header"],
+"Missing sensor":["Sonde manquante","Sonda mancante","Sensor fehlt"],
+"Duplicate sensor":["Sonde en double","Sonda duplicata","Doppelter Sensor"],
+"Invalid sensor byte":["Octet de sonde invalide","Byte sensore non valido","Ungültiges Sensorbyte"],
+"Unknown sensor flags":["Indicateurs de sonde inconnus","Flag sensore sconosciuti","Unbekannte Sensorflags"],
 "Installed version":["Version installée","Versione installata","Installierte Version"],
 "Firmware update":["Mise à jour du firmware","Aggiornamento firmware","Firmware-Update"],
 "Choose a trusted WaterPAC firmware.bin for Tenstar. Keep power connected.":["Choisissez un fichier firmware.bin WaterPAC fiable pour Tenstar. Ne coupez pas l’alimentation.","Scegli un firmware.bin WaterPAC affidabile per Tenstar. Non scollegare l’alimentazione.","Vertrauenswürdige WaterPAC-Datei firmware.bin für Tenstar wählen. Stromversorgung nicht trennen."],
